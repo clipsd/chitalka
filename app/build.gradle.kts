@@ -10,8 +10,13 @@ android {
         applicationId = "app.chitalka"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
+        // A test of updating: -Pupdates=http://... asks another server, -Pnext makes a version that is newer.
+        val test = providers.gradleProperty("updates").orNull
+        buildConfigField("String", "UPDATES", "\"${test ?: "https://api.github.com/repos/clipsd/chitalka/releases/latest"}\"")
+        manifestPlaceholders["http"] = "${test != null}"
+        if (providers.gradleProperty("next").isPresent) { versionCode = 99; versionName = "9.9" }
     }
     buildTypes {
         release {
@@ -55,4 +60,5 @@ dependencies {
     implementation("androidx.media3:media3-session:1.11.2")
     implementation("androidx.media3:media3-inspector:1.11.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20261213")
 }

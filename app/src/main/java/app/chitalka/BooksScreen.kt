@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,10 +130,11 @@ fun BooksScreen(incoming: List<Uri>, setIncoming: (List<Uri>) -> Unit, go: (Scre
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Копирую «$it». Не закрывайте приложение.", Modifier.padding(18.dp, 10.dp))
             }
+            if (allowed && find == null && Update.found != null) Box(Modifier.padding(18.dp, 4.dp, 18.dp, 10.dp)) { UpdateCard() }
             if (!allowed) Empty("Нужен доступ к аудиофайлам", "Телефон спросит разрешение один раз. Приложение увидит только звуковые файлы, без фотографий и документов.") {
                 Button({ if (!shouldAsk(c)) ask.launch(Library.permission) else openPermissions(c) }) { Text("Разрешить") }
             }
-            else if (all.isEmpty()) Empty("Книг пока нет", "Скопируйте папку с книгой с компьютера в папку Audiobooks. Или добавьте файлы и архив zip прямо здесь: из загрузок, Telegram, Диска.") {
+            else if (all.isEmpty()) Empty("Книг пока нет", "Скопируйте папку с книгой с компьютера в папку ${Prefs.roots.firstOrNull()?.trimEnd('/') ?: "Audiobooks"}. Или добавьте файлы и архив zip прямо здесь: из загрузок, Telegram, Диска.") {
                 Button(add) { Ic(R.drawable.ic_add, null, size = 20.dp); Spacer(Modifier.width(8.dp)); Text("Добавить файлы") }
                 OutlinedButton({ go(Screen.FOLDERS) }) { Ic(R.drawable.ic_folder, null, size = 20.dp); Spacer(Modifier.width(8.dp)); Text("Выбрать папку на телефоне") }
                 TextButton({ Library.scan(true) }) { Text(if (Library.busy) "Ищу…" else "Искать снова") }
@@ -206,9 +208,12 @@ private fun openPermissions(c: android.content.Context) = c.startActivity(androi
 @Composable
 private fun Empty(title: String, text: String, buttons: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Box(Modifier.padding(bottom = 22.dp).size(230.dp, 150.dp), Alignment.Center) {
-            val pics = remember { listOf(3, 1, 0).map { Cover.blank(it, 330).asImageBitmap() } }
-            pics.forEachIndexed { i, p -> Image(p, null, Modifier.offset((-62 + i * 62).dp, if (i == 1) 0.dp else 8.dp).rotate(-9f + 9 * i).size(112.dp).shadow(8.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))) }
+        Box(Modifier.padding(bottom = 22.dp).size(290.dp, 180.dp), Alignment.Center) {
+            val cards = Prefs.cards
+            // Every day other countries.
+            val first = remember { (LocalDate.now().toEpochDay() * 3).mod(PLACES.size) }
+            val pics by produceState(emptyList(), cards) { value = withContext(Dispatchers.IO) { List(3) { i -> (if (cards == Cards.NONE) Cover.blank(listOf(3, 1, 0)[i], 420) else Cover.view(PLACES[(first + i) % PLACES.size], 420)).asImageBitmap() } } }
+            pics.forEachIndexed { i, p -> Image(p, null, Modifier.offset((-72 + i * 72).dp, if (i == 1) 0.dp else 8.dp).rotate(-9f + 9 * i).size(140.dp).shadow(8.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))) }
         }
         Text(title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineSmall)
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -324,7 +329,8 @@ fun BookSheet(b: Book, close: () -> Unit) {
     var edit by remember { mutableStateOf(false) }
     var restart by remember { mutableStateOf(false) }
     var finish by remember { mutableStateOf(false) }
-    val pic = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { Library.scope.launch { if (withContext(Dispatchers.IO) { Cover.set(App.ctx, b, u) }) { Cover.version.intValue++; PlayService.live?.dress(); PlayerWidget.refresh() } else Library.message = "Картинка не открылась" }; close() } }
+    var place by remember { mutableStateOf(false) }
+    val pic = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { Library.scope.launch { if (withContext(Dispatchers.IO) { Cover.set(App.ctx, b, u) }) Cover.renew() else Library.message = "Картинка не открылась" }; close() } }
     val wipe = wiper(b, close)
     val size = remember(b.id) { bytes(Store.size(b.id)) }
     val dir = remember(b.id) { Store.tracks(b.id).firstOrNull()?.path?.substringBeforeLast('/', "").orEmpty().replace("/", " / ") }
@@ -350,11 +356,13 @@ fun BookSheet(b: Book, close: () -> Unit) {
             confirmButton = { Button({ setDone(true) }) { Text("Прочитана") } }, dismissButton = { TextButton(close) { Text("Отмена") } })
         return
     }
+    if (place) { CountrySheet(b, close); return }
     Sheet(b.title, close) { Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
         Text("${plural(b.count, "файл", "файла", "файлов")}, ${words(b.total)}, $size\nПапка $dir", Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SheetRow(R.drawable.ic_edit, "Название и автор") { edit = true }
+        SheetRow(R.drawable.ic_palette, "Карточка страны", remember(b.id) { Cover.place(b) }?.let { "Сейчас ${it.name}, можно сменить" } ?: "Вид страны на обложке") { place = true }
         SheetRow(R.drawable.ic_image, "Своя обложка", "Выбрать картинку из галереи") { pic.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        if (Cover.isOwn(b)) SheetRow(R.drawable.ic_undo, "Вернуть прежнюю обложку") { Cover.reset(b); PlayService.live?.dress(); PlayerWidget.refresh(); close() }
+        if (Cover.isOwn(b)) SheetRow(R.drawable.ic_undo, "Вернуть прежнюю обложку") { Cover.reset(b); close() }
         if (b.done || pos > 0) SheetRow(R.drawable.ic_restart, "Начать сначала") { if (b.done) setDone(false) else restart = true }
         if (!b.done) SheetRow(R.drawable.ic_done, "Отметить прочитанной") { if (pos > 0) finish = true else setDone(true) }
         SheetRow(R.drawable.ic_hide, "Убрать из списка", "Файлы останутся, вернуть можно в настройках") { Store.hide(b.id, true); Play.close(b.id); Library.reload(); Library.message = "Книга убрана. Вернуть её можно в настройках"; close() }

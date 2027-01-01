@@ -7,7 +7,10 @@ package app.chitalka
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.provider.DocumentsContract
 import android.view.KeyEvent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,7 +40,8 @@ private val STEPS = listOf(5, 10, 15, 20, 30, 45, 60)
 fun SettingsScreen(back: () -> Unit, go: (Screen) -> Unit) = Page("Настройки", back) {
     val c = LocalContext.current
     var free by remember { mutableStateOf(Power.free(c)) }
-    LifecycleResumeEffect(Unit) { free = Power.free(c); onPauseOrDispose {} }
+    var mayUpdate by remember { mutableStateOf(Update.mayInstall(c)) }
+    LifecycleResumeEffect(Unit) { free = Power.free(c); mayUpdate = Update.mayInstall(c); onPauseOrDispose {} }
     Block("Книги") {
         Item("Папки с книгами", Prefs.roots.joinToString { it.trimEnd('/') }.ifEmpty { "Не выбраны" }, R.drawable.ic_folder, 0xFFC0842B) { go(Screen.FOLDERS) }
         val hidden = Library.books.count { it.hidden }
@@ -53,10 +57,14 @@ fun SettingsScreen(back: () -> Unit, go: (Screen) -> Unit) = Page("Настро�
     }
     Block("Вид") {
         Item("Оформление", "Тема: ${Prefs.theme.title.lowercase()}, текст ${Prefs.fontScale}%", R.drawable.ic_palette, 0xFFA8456B) { go(Screen.LOOK) }
+        Item("Карточки стран", Prefs.cards.let { if (it == Cards.NONE) "Выключены" else it.title }, R.drawable.ic_image, 0xFF2E7D8C) { go(Screen.PLACES) }
         val m = AppWidgetManager.getInstance(c)
         if (m.isRequestPinAppWidgetSupported) Item("Виджет на главный экран", "Обложка, пауза и перемотка", R.drawable.ic_widgets, 0xFF4F7F3A) { m.requestPinAppWidget(ComponentName(c, PlayerWidget::class.java), null, null) }
     }
-    Block("Приложение") { Item("О приложении", "Версия ${BuildConfig.VERSION_NAME}, автор, лицензия", R.drawable.ic_info, 0xFF5F6B7A) { go(Screen.ABOUT) } }
+    Block("Приложение") {
+        Item("Обновления", Update.found?.let { "Вышла версия $it" } ?: if (!Prefs.autoUpdate) "Только вручную" else if (mayUpdate) "Ставятся сами" else "Нужно разрешение телефона", R.drawable.ic_refresh, 0xFF3F66B8) { go(Screen.UPDATES) }
+        Item("О приложении", "Версия ${BuildConfig.VERSION_NAME}, автор, лицензия", R.drawable.ic_info, 0xFF5F6B7A) { go(Screen.ABOUT) }
+    }
 }
 
 @Composable
@@ -142,17 +150,37 @@ fun LookScreen(back: () -> Unit) = Page("Оформление", back) {
 fun FoldersScreen(back: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = back)
     LaunchedEffect(Unit) { Library.scan() }
-    Scaffold(topBar = { TopAppBar({ Text("Папки с книгами") }, navigationIcon = { IconButton(back) { Ic(R.drawable.ic_arrow_back, "Назад") } }, actions = {
+    val bar = remember { SnackbarHostState() }; Messages(bar)
+    Scaffold(snackbarHost = { SnackbarHost(bar) }, topBar = { TopAppBar({ Text("Папки с книгами") }, navigationIcon = { IconButton(back) { Ic(R.drawable.ic_arrow_back, "Назад") } }, actions = {
         if (Library.busy) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp) else IconButton({ Library.scan(true) }) { Ic(R.drawable.ic_refresh, "Искать снова") }
     }) }) { pad ->
         val roots = Prefs.roots
         fun flip(d: String, on: Boolean) { Prefs.roots = if (on) roots + d else roots - d; Library.scan() }
+        // The window of the phone: any folder, an empty one too, and a new one can be made there.
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
+            if (u == null) return@rememberLauncherForActivityResult
+            val d = runCatching { treeDir(u.authority, DocumentsContract.getTreeDocumentId(u)) }.getOrNull()
+            val inside = d?.let { x -> Prefs.roots.firstOrNull { x.startsWith(it, true) } }
+            Diag.i("Выбрана папка ${d ?: u.authority}")
+            when {
+                d == null -> Library.message = "Здесь книги не найти. Выберите обычную папку в памяти телефона"
+                inside != null -> Library.message = if (inside.equals(d, true)) "Эта папка уже выбрана" else "Эта папка уже входит в «${inside.trimEnd('/')}»"
+                else -> { Prefs.roots += d; Library.scan(true) }
+            }
+        }
         // A folder inside a chosen one is already taken.
         // Voice messages, calls and signals are not books: they go to the end of the list.
         val rest = Library.folders.filter { f -> roots.none { f.dir.startsWith(it) } }.sortedBy { f -> NOT_BOOKS.any { f.dir.contains(it, true) } }
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             item { Text("Книги берутся из отмеченных папок вместе со всеми вложенными. Одна папка с файлами считается одной книгой.", Modifier.padding(6.dp, 0.dp, 6.dp, 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(roots, { "r$it" }) { d -> val inside = Library.folders.filter { it.dir.startsWith(d) }; FolderRow(d, inside.sumOf { it.count }, inside.sumOf { it.ms }, true) { flip(d, it) } }
+            item {
+                FilledTonalButton({
+                    runCatching { pick.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Audiobooks")) }
+                        .onFailure { Diag.w("Окно выбора папки не открылось", it); Library.message = "Телефон не открыл окно выбора папки" }
+                }, Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 52.dp)) { Ic(R.drawable.ic_add, null, size = 20.dp); Spacer(Modifier.width(8.dp)); Text("Выбрать другую папку") }
+                Text("Можно и пустую: положите книги потом, они появятся в списке.", Modifier.padding(6.dp, 8.dp, 6.dp, 0.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
             if (rest.isNotEmpty()) item { Text("Другие папки, где есть звук", Modifier.padding(6.dp, 24.dp, 6.dp, 10.dp), style = MaterialTheme.typography.titleLarge) }
             items(rest, { it.dir }) { f -> FolderRow(f.dir, f.count, f.ms, false) { flip(f.dir, it) } }
         }
@@ -162,7 +190,7 @@ fun FoldersScreen(back: () -> Unit) {
 @Composable
 private fun FolderRow(dir: String, count: Int, ms: Long, on: Boolean, set: (Boolean) -> Unit) = Surface({ set(!on) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(on, set); Label(dir.trimEnd('/').replace("/", " / "), if (count == 0) "Пусто" else "${plural(count, "файл", "файла", "файлов")}, ${words(ms)}", Modifier.weight(1f))
+        Checkbox(on, set); Label(dir.trimEnd('/').replace("/", " / "), if (count == 0) "Книг пока нет" else "${plural(count, "файл", "файла", "файлов")}, ${words(ms)}", Modifier.weight(1f))
     }
 }
 

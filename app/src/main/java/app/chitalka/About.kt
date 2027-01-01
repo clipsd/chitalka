@@ -64,7 +64,7 @@ fun AboutScreen(back: () -> Unit) {
             Image(icon, null, Modifier.size(88.dp))
             Text("Читалка SD ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.headlineSmall)
             val dim = MaterialTheme.colorScheme.onSurfaceVariant
-            Text("Аудиокниги из памяти телефона. Приложение не выходит в интернет: рекламы и сбора данных нет.", textAlign = TextAlign.Center, color = dim)
+            Text("Аудиокниги из памяти телефона. Рекламы и сбора данных нет, в интернет приложение ходит только за своими обновлениями.", textAlign = TextAlign.Center, color = dim)
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.padding(18.dp, 16.dp), Arrangement.spacedBy(10.dp)) {
                     Text("Разработчик", style = MaterialTheme.typography.titleLarge)

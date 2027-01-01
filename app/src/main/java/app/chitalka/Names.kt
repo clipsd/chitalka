@@ -59,6 +59,20 @@ private fun last(dir: String) = dir.trimEnd('/').substringAfterLast('/')
 private fun up(dir: String) = dir.trimEnd('/').substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
 private fun depth(dir: String) = dir.count { it == '/' }
 
+/** The folder chosen in the window of the phone, as the list of files knows it: "primary:Books/Мои" is "Books/Мои/". Null: not a folder of the phone or the whole memory at once. */
+fun treeDir(authority: String?, id: String): String? {
+    val path = when (authority) {
+        "com.android.externalstorage.documents" -> if (id.startsWith("home:")) "Documents/" + id.substringAfter(':') else id.substringAfter(':', "")
+        "com.android.providers.downloads.documents" -> when {
+            id == "downloads" -> "Download"
+            id.startsWith("raw:") -> id.substringAfter(':').removePrefix("/storage/emulated/0").removePrefix("/sdcard")
+            else -> ""
+        }
+        else -> ""
+    }.trim('/')
+    return if (path.isEmpty()) null else "$path/"
+}
+
 /** Folders into books. [roots]: the folders the user keeps books in. */
 fun books(files: List<Found>, roots: Collection<String>): List<Group> {
     val out = LinkedHashMap<String, Triple<String, String?, MutableList<Found>>>() // key: title, author, files

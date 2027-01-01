@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -7,8 +7,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- To ask the person, once, to let the book go on with the screen off for as long as it is long. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- The library asks for it to watch the network; the app has no INTERNET permission and cannot go online. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- Only for the app's own new versions from its page on GitHub, see Update.kt. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".App"
@@ -19,6 +22,7 @@
         android:label="Читалка SD"
         android:localeConfig="@xml/locales"
         android:supportsRtl="false"
+        android:usesCleartextTraffic="${http}"
         android:theme="@style/App">
 
         <meta-data android:name="author" android:value="Sergey Dayneko (Сергей Дайнеко)" />
@@ -51,6 +55,11 @@
         <!-- The button of the headphones starts the last book even when the app is closed or the phone was restarted. -->
         <receiver android:name=".PressReceiver" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>
+        </receiver>
+
+        <service android:name=".UpdateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".UpdateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
 
         <receiver android:name=".SkipReceiver" android:exported="false" />

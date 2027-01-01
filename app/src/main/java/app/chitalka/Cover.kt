@@ -10,9 +10,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.text.LineBreaker
 import android.net.Uri
 import android.text.Layout
@@ -44,7 +46,8 @@ object Cover {
     fun get(b: Book, side: Int = SIDE): Bitmap {
         val key = "$side ${name(b)}"
         cache.get(key)?.let { return it }
-        val full = File(own, "${b.id}.jpg").takeIf { it.exists() }?.let(::read) ?: inside(b) ?: drawn(b)
+        val cards = Prefs.cards
+        val full = File(own, "${b.id}.jpg").takeIf { it.exists() }?.let(::read) ?: chosen(b)?.let { card(b, it) } ?: if (cards == Cards.ALL) card(b, byTurn(b)) else inside(b) ?: if (cards == Cards.NONE) drawn(b) else card(b, byTurn(b))
         val out = if (side < full.width) Bitmap.createScaledBitmap(full, side, side, true) else full
         cache.put(key, out)
         return out
@@ -106,11 +109,60 @@ object Cover {
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             d.setTargetSampleSize(max(1, minOf(i.size.width, i.size.height) / SIDE))
         }
-        save(square(pic), File(own, "${b.id}.jpg")); forget()
+        save(square(pic), File(own, "${b.id}.jpg")); File(own, "${b.id}.place").delete(); forget()
     }.onFailure { Diag.w("Обложка не прочитана", it) }.isSuccess
 
-    fun isOwn(b: Book) = File(own, "${b.id}.jpg").exists()
-    fun reset(b: Book) { File(own, "${b.id}.jpg").delete(); forget(); version.intValue++ }
+    fun isOwn(b: Book) = File(own, "${b.id}.jpg").exists() || File(own, "${b.id}.place").exists()
+    fun reset(b: Book) { File(own, "${b.id}.jpg").delete(); File(own, "${b.id}.place").delete(); renew() }
+    /** After a change for many books: everything that shows covers takes them anew. */
+    fun renew() { forget(); version.intValue++; PlayService.live?.dress(); PlayerWidget.refresh() }
+
+    // Cards of countries.
+
+    private fun byTurn(b: Book) = PLACES[(b.id - 1).mod(PLACES.size)]
+    private fun chosen(b: Book): Place? = File(own, "${b.id}.place").takeIf { it.exists() }?.readText()?.let { c -> PLACES.firstOrNull { it.code == c } }
+    /** The country on the cover now; null: another picture is there. */
+    fun place(b: Book): Place? = if (File(own, "${b.id}.jpg").exists()) null else chosen(b) ?: byTurn(b).takeIf { Prefs.cards == Cards.ALL || Prefs.cards == Cards.MISSING && !File(dir, "${b.id}.jpg").exists() }
+    fun setPlace(b: Book, p: Place) { File(own, "${b.id}.place").writeText(p.code); File(own, "${b.id}.jpg").delete(); renew() }
+
+    fun view(p: Place, side: Int = SIDE): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(App.ctx.resources, p.pic)) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; d.setTargetSize(side, side) }
+
+    private fun card(b: Book, p: Place): Bitmap {
+        val pic = view(p); val out = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888); val c = Canvas(out); val brush = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val words = Words(b, if (p.dark) 0xFF24180F.toInt() else LIGHT)
+        // A long name pushes the land down; above it goes the same sky upside down, so the strokes of the brush do not break.
+        val down = (words.end + 30 - p.top).coerceIn(0, 250)
+        if (down > 0) { c.save(); c.scale(1f, -1f, 0f, down / 2f); c.drawBitmap(pic, Rect(0, 0, SIDE, minOf(down, p.top - 24)), Rect(0, 0, SIDE, down), brush); c.restore() }
+        c.drawBitmap(pic, 0f, down.toFloat(), brush)
+        c.drawRect(0f, 590f, SIDE.toFloat(), SIDE.toFloat(), Paint().apply { shader = LinearGradient(0f, 590f, 0f, SIDE.toFloat(), 0, 0xC0000000.toInt(), Shader.TileMode.CLAMP) })
+        words.draw(c)
+        c.drawText(p.name, 62f, 744f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LIGHT; textSize = 50f; typeface = ResourcesCompat.getFont(App.ctx, R.font.inter_medium) })
+        return out
+    }
+    private const val LIGHT = 0xFFFBF4E6.toInt()
+
+    /** The author and the name of a book at the top of a cover. The name grows smaller until it fits. */
+    private class Words(b: Book, private val ink: Int) {
+        private fun line(s: String, size: Float, font: Int, lines: Int) = StaticLayout.Builder.obtain(s, 0, s.length, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink; textSize = size; typeface = ResourcesCompat.getFont(App.ctx, font); letterSpacing = if (lines > 1) -.012f else 0f
+        }, SIDE - 124).setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED).setIncludePad(false).setLineSpacing(0f, .94f).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).build()
+        private val author = b.author.takeIf { it.isNotEmpty() }?.let { line(it, 40f, R.font.inter_medium, 1) }
+        private val title: StaticLayout
+        private val top = if (author == null) 84f else 140f
+        val end get() = (top + title.height).toInt()
+        init {
+            val name = glued(b.title); val longest = name.split(' ', '\u00A0', '-').maxBy { it.length }
+            var size = 118f
+            var t = line(name, size, R.font.serif_semibold, 9)
+            while (size > 54f && (t.height > 260 || t.paint.measureText(longest) > SIDE - 124)) { size -= 6f; t = line(name, size, R.font.serif_semibold, 9) }
+            if (t.height > 260) t = line(name, size, R.font.serif_semibold, 6)
+            title = t
+        }
+        fun draw(c: Canvas) {
+            author?.let { c.save(); c.translate(64f, 66f); it.draw(c); c.restore() }
+            c.save(); c.translate(62f, top); title.draw(c); c.restore()
+        }
+    }
 
     // Drawn covers: one series of a publishing house, each book with its own paper and ornament.
 
@@ -124,16 +176,7 @@ object Cover {
         val p = papers[b.id.mod(papers.size)]
         val out = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888); val c = Canvas(out)
         ornament(c, p, (b.id / papers.size + b.id).mod(5))
-        fun line(s: String, size: Float, font: Int, lines: Int) = StaticLayout.Builder.obtain(s, 0, s.length, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = p.ink; textSize = size; typeface = ResourcesCompat.getFont(App.ctx, font); letterSpacing = if (lines > 1) -.012f else 0f
-        }, SIDE - 124).setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED).setIncludePad(false).setLineSpacing(0f, .94f).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).build()
-        val name = glued(b.title); val longest = name.split(' ', '\u00A0', '-').maxBy { it.length }
-        var size = 118f
-        var title = line(name, size, R.font.serif_semibold, 9)
-        while (size > 54f && (title.height > 260 || title.paint.measureText(longest) > SIDE - 124)) { size -= 6f; title = line(name, size, R.font.serif_semibold, 9) }
-        if (title.height > 260) title = line(name, size, R.font.serif_semibold, 6)
-        if (b.author.isNotEmpty()) line(b.author, 40f, R.font.inter_medium, 1).let { c.save(); c.translate(64f, 66f); it.draw(c); c.restore() }
-        c.save(); c.translate(62f, if (b.author.isEmpty()) 84f else 140f); title.draw(c); c.restore()
+        Words(b, p.ink).draw(c)
         return out
     }
 

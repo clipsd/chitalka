@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.core.content.IntentCompat
 
-enum class Screen { BOOKS, PLAYER, SETTINGS, FOLDERS, HIDDEN, STATS, SKIPS, SOUND, TIMER, HEADPHONES, LOOK, ABOUT }
+enum class Screen { BOOKS, PLAYER, SETTINGS, FOLDERS, HIDDEN, STATS, SKIPS, SOUND, TIMER, HEADPHONES, LOOK, PLACES, UPDATES, ABOUT }
 
 class MainActivity : ComponentActivity() {
     /** The way that led here, the open screen is the last: "back" always returns to where the person came from. */
@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         saved?.getStringArrayList("way")?.let { l -> way = l.map(Screen::valueOf) }
         if (saved == null) { if (Play.playing) way = listOf(Screen.BOOKS, Screen.PLAYER); take(intent) }
         else incoming = androidx.core.os.BundleCompat.getParcelableArrayList(saved, "incoming", Uri::class.java).orEmpty()
+        Library.reload() // before the first frame, otherwise it says for a moment that there are no books
         setContent {
             AppTheme {
                 // The player has light letters in both themes.
@@ -73,6 +74,8 @@ class MainActivity : ComponentActivity() {
                                 Screen.TIMER -> TimerScreen(leave)
                                 Screen.HEADPHONES -> HeadphonesScreen(leave)
                                 Screen.LOOK -> LookScreen(leave)
+                                Screen.PLACES -> PlacesScreen(leave)
+                                Screen.UPDATES -> UpdatesScreen(leave)
                                 Screen.ABOUT -> AboutScreen(leave)
                             }
                         }
@@ -84,6 +87,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Update.glance()
         Library.scan(); Library.scan(deep = true) // what is known at once, then what has just been copied
         if (Play.book == null) Store.book(Prefs.last)?.let { Play.load(it) }
         else if (PlayService.live == null) Store.book(Play.book!!.id)?.let { Play.load(it) } // the widget may have moved the place

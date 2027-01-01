@@ -13,6 +13,7 @@ class App : Application() {
         super.onCreate()
         ctx = applicationContext
         Diag.start(this)
+        Update.plan(this)
     }
 
     companion object {

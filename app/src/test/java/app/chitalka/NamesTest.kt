@@ -127,6 +127,15 @@ class NamesTest {
         assertNull(Mp3.count(ByteArray(300_000).inputStream()))
     }
 
+    /** A folder may be chosen while it is still empty. */
+    @Test fun chosenFolder() {
+        val phone = "com.android.externalstorage.documents"; val loads = "com.android.providers.downloads.documents"
+        assertEquals("Audiobooks/", treeDir(phone, "primary:Audiobooks")); assertEquals("Мои книги/Новые/", treeDir(phone, "primary:Мои книги/Новые"))
+        assertEquals("Книги/", treeDir(phone, "1A2B-3C4D:Книги")); assertEquals("Documents/Книги/", treeDir(phone, "home:Книги")); assertEquals("Documents/", treeDir(phone, "home:"))
+        assertEquals("Download/Книги/", treeDir(loads, "raw:/storage/emulated/0/Download/Книги")); assertEquals("Download/", treeDir(loads, "downloads"))
+        assertNull(treeDir(phone, "primary:")); assertNull(treeDir(loads, "msd:123")); assertNull(treeDir("com.google.android.apps.docs.storage", "acc=1;doc=2")); assertNull(treeDir(null, "x"))
+    }
+
     /** The author and the licence stand in every source file. */
     @Test fun headers() = File("src/main/java").walk().filter { it.extension == "kt" }.forEach {
         val top = it.readLines().take(4).joinToString("\n")

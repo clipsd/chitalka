@@ -57,11 +57,21 @@ object Prefs {
     /** The question about the saving of battery is asked by itself only once. */
     var askedPower by bool("asked_power", false)
 
+    // New versions
+    var autoUpdate by bool("auto_update", true)
+    /** The newer version seen on GitHub, empty: none. */
+    var newVersion by string("new_version", "")
+    /** When GitHub was asked, ms. */
+    private var lookedAt by string("looked", "0")
+    var looked: Long get() = lookedAt.toLongOrNull() ?: 0; set(v) { lookedAt = "$v" }
+
     // Look
     var theme by enum("theme", ThemeMode.LIGHT)
     var black by bool("black", false)
     /** The player is painted in the colour of the cover. */
     var tinted by bool("tinted", true)
+    /** Which books have a view of a country for a cover. */
+    var cards by enum("cards", Cards.MISSING)
     var fontScale by int("font_scale", 100)
 
     private abstract class P<T>(val key: String) : ReadWriteProperty<Any?, T> {
