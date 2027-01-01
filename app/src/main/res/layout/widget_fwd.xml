@@ -1,0 +1,4 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/fwd" android:layout_width="44dp" android:layout_height="52dp" android:contentDescription="Вперёд">
+    <ImageView android:layout_width="38dp" android:layout_height="38dp" android:layout_gravity="center" android:src="@drawable/ic_fwd" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/fwd_n" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:layout_marginTop="2dp" android:textSize="11dp" android:textStyle="bold" android:textColor="#FFFFFF" android:importantForAccessibility="no" android:text="30" />
+</FrameLayout>

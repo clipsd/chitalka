@@ -1,0 +1,9 @@
+<resources>
+    <color name="splash">#F7F5F0</color>
+    <color name="brand">#23395B</color>
+    <color name="widget_back">#23395B</color>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash</item>
+        <item name="android:windowSplashScreenBackground">@color/splash</item>
+    </style>
+</resources>

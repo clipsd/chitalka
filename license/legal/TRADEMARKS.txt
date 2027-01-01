@@ -1,0 +1,35 @@
+Название и значок «Читалка SD»
+
+«Читалка SD»: свободное приложение Сергея Дайнеко (Sergey Dayneko). Приложение вместе со значком распространяется по лицензии GNU GPL версии 3 или (по вашему выбору) любой более поздней. GPL позволяет запускать, изучать, менять и распространять его и даёт для этого нужные разрешения по авторскому праву. Разрешения использовать название «Читалка SD» или его значок как название или значок изменённого приложения GPL не даёт.
+
+«Официальная Читалка SD»: сборка, которую выпускает Сергей Дайнеко. Название и значок не зарегистрированы как товарные знаки; «законодательство о товарных знаках» здесь означает любые права на них по применимому праву, с регистрацией или без.
+
+Дополнительные условия по разделу 7 GNU GPL версии 3
+
+Сергей Дайнеко как правообладатель добавляет к GNU GPL для своего кода такие условия:
+
+1. Раздел 7(c). Нельзя искажать сведения о происхождении «Читалки SD». Изменённую версию, которую вы передаёте другим, нужно разумным образом обозначить как отличную от официальной: если вы выпускаете её как приложение или продукт, дайте ей название не «Читалка SD» и не похожее на него до степени смешения и не используйте значок «Читалки SD» как её значок или основное оформление; в остальных случаях ясно обозначьте её как изменённую и неофициальную. Уведомления об авторском праве, лицензии, авторе и изменениях сохранять можно, а где этого требует GPL, нужно; честно писать, что приложение основано на «Читалке SD», можно.
+
+2. Раздел 7(e). Права по законодательству о товарных знаках на название «Читалка SD» и его значок не предоставляются, кроме разрешений ниже и случаев, которые применимое право и так разрешает.
+
+Других дополнительных условий нет. Они не ограничивают право запускать, изучать, менять и распространять код и не касаются сторонних компонентов.
+
+Что можно без разрешения
+
+1. Распространять официальную «Читалку SD» без изменений, под её названием и с её значком, бесплатно или за плату. Не выдавайте себя за автора или официального издателя.
+2. Собирать неизменённое приложение из исходного кода и распространять его под его названием и с его значком, указав, кто сделал сборку.
+3. Честно писать словами, без значка: «основано на Читалке SD», «изменено на основе Читалки SD».
+4. Использовать название и значок в рассказах об официальном приложении: статьи, обзоры, видео, снимки экрана.
+
+======================================================================
+English
+
+"Читалка SD" (Chitalka SD) is free software by Sergey Dayneko, licensed under the GNU GPL, version 3 or (at your option) any later version. "Official" means a build released by Sergey Dayneko. The name and the icon are not registered trademarks.
+
+Additional terms under section 7 of the GNU GPL version 3, added by Sergey Dayneko, the copyright holder, for his own code:
+
+1. Section 7(c). Do not misrepresent the origin of the program. A modified version that you convey must be marked in reasonable ways as different from the official one: if you present it as a program or product, give it a name that is not "Читалка SD" and not confusingly similar to it, and do not use its icon as the icon or main branding; in other cases mark it clearly as modified and unofficial. You may, and where the GPL requires it must, keep the copyright, licence, author and modification notices, and you may say truthfully that it is based on "Читалка SD".
+
+2. Section 7(e). No rights under trademark law are granted for the name or the icon, except the permissions listed above and uses that applicable law allows anyway.
+
+These are the only additional terms. They do not limit your right to run, study, change and share the code.
