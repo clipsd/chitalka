@@ -80,9 +80,19 @@ fun BooksScreen(incoming: List<Uri>, setIncoming: (List<Uri>) -> Unit, go: (Scre
     var sorting by rememberSaveable { mutableStateOf(false) }
     var moreId by rememberSaveable { mutableIntStateOf(0) }
     // The permission may have been given in the settings of the phone; the book that plays has moved on since the last pause.
-    LifecycleResumeEffect(Unit) { allowed = Library.allowed(); Library.reload(); onPauseOrDispose {} }
-    // Right after the first permission: a refusal is respected, the question stays in the settings.
-    LaunchedEffect(allowed) { if (allowed && !Prefs.askedPower) { Prefs.askedPower = true; if (!Power.free(c)) Power.ask(c) } }
+    // The questions of the first start go one after another: each opens a window of the phone, and the return from it is a new "resume".
+    var offer by rememberSaveable { mutableStateOf(false) }
+    var granting by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        allowed = Library.allowed(); Library.reload()
+        if (granting) { granting = false; Library.message = if (Update.mayInstall(c)) "Готово: новые версии будут ставиться сами" else "Включить можно позже: Настройки, «Обновления»" }
+        if (allowed) {
+            // A refusal is respected, the question stays in the settings.
+            val power = !Prefs.askedPower && !Power.free(c); Prefs.askedPower = true
+            if (power) Power.ask(c) else if (!Prefs.askedUpdate && Prefs.autoUpdate && !Update.mayInstall(c)) offer = true
+        }
+        onPauseOrDispose {}
+    }
     val snack = remember { SnackbarHostState() }
     Messages(snack)
     BackHandler(find != null) { find = null }
@@ -181,6 +191,13 @@ fun BooksScreen(incoming: List<Uri>, setIncoming: (List<Uri>) -> Unit, go: (Scre
         }
     } }
     Library.books.firstOrNull { it.id == moreId }?.let { BookSheet(it) { moreId = 0 } }
+    if (offer && incoming.isEmpty()) {
+        val answer = { offer = false; Prefs.askedUpdate = true }
+        Ask(answer, title = { Text("Обновлять Читалку автоматически?") },
+            text = { Text("Новые версии будут ставиться сами, обычно ночью по Wi-Fi. Книги и закладки останутся.\n\nСейчас откроется страница телефона: включите на ней переключатель и вернитесь назад.") },
+            confirmButton = { Button({ answer(); granting = true; Update.askRight(c) }) { Text("Включить") } },
+            dismissButton = { TextButton(answer) { Text("Не сейчас") } })
+    }
     if (incoming.isNotEmpty()) {
         var name by rememberSaveable(incoming) { mutableStateOf(commonName(incoming.map(Library::nameOf))) }
         Ask({ setIncoming(emptyList()) }, title = { Text("Добавить книгу") },

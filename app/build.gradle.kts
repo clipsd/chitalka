@@ -10,8 +10,8 @@ android {
         applicationId = "app.chitalka"
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
         // A test of updating: -Pupdates=http://... asks another server, -Pnext makes a version that is newer.
         val test = providers.gradleProperty("updates").orNull
         buildConfigField("String", "UPDATES", "\"${test ?: "https://api.github.com/repos/clipsd/chitalka/releases/latest"}\"")

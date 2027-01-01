@@ -56,6 +56,8 @@ object Prefs {
 
     /** The question about the saving of battery is asked by itself only once. */
     var askedPower by bool("asked_power", false)
+    /** The same about the right to install new versions. */
+    var askedUpdate by bool("asked_update", false)
 
     // New versions
     var autoUpdate by bool("auto_update", true)
