@@ -64,8 +64,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Shelf(val title: String, val fits: (Book) -> Boolean) {
-    ALL("Все", { true }), STARTED("Начатые", { it.started }), NEW("Новые", { !it.done && it.pos == 0L }), DONE("Прочитанные", { it.done })
+/** [empty]: what the shelf says when there is nothing on it. */
+private enum class Shelf(val title: String, val empty: String, val fits: (Book) -> Boolean) {
+    ALL("Все", "", { true }), NEW("Новые", "Новых книг нет", { !it.done && it.pos == 0L }),
+    STARTED("Начатые", "Здесь будут книги, которые вы начали слушать", { it.started }), DONE("Прочитанные", "Здесь будут дослушанные книги", { it.done })
 }
 
 @Composable
@@ -127,6 +129,7 @@ fun BooksScreen(incoming: List<Uri>, setIncoming: (List<Uri>) -> Unit, go: (Scre
                         if (all.isNotEmpty()) {
                             IconButton({ find = "" }) { Ic(R.drawable.ic_search, "Найти") }
                             IconButton(add) { Ic(R.drawable.ic_add, "Добавить книгу") }
+                            IconButton({ sorting = true }) { Ic(R.drawable.ic_sort, "Порядок и вид книг") }
                         }
                         IconButton({ go(Screen.SETTINGS) }) { Ic(R.drawable.ic_settings, "Настройки") }
                     }
@@ -144,18 +147,15 @@ fun BooksScreen(incoming: List<Uri>, setIncoming: (List<Uri>) -> Unit, go: (Scre
             if (!allowed) Empty("Нужен доступ к аудиофайлам", "Телефон спросит разрешение один раз. Приложение увидит только звуковые файлы, без фотографий и документов.") {
                 Button({ if (!shouldAsk(c)) ask.launch(Library.permission) else openPermissions(c) }) { Text("Разрешить") }
             }
-            else if (all.isEmpty()) Empty("Книг пока нет", "Скопируйте папку с книгой с компьютера в папку ${Prefs.roots.firstOrNull()?.trimEnd('/') ?: "Audiobooks"}. Или добавьте файлы и архив zip прямо здесь: из загрузок, Telegram, Диска.") {
+            else if (all.isEmpty()) { Box(Modifier.padding(18.dp, 6.dp)) { Shelves(shelf) { shelf = it } }; Empty("Книг пока нет", "Скопируйте папку с книгой с компьютера в папку ${Prefs.roots.firstOrNull()?.trimEnd('/') ?: "Audiobooks"}. Или добавьте файлы и архив zip прямо здесь: из загрузок, Telegram, Диска.") {
                 Button(add) { Ic(R.drawable.ic_add, null, size = 20.dp); Spacer(Modifier.width(8.dp)); Text("Добавить файлы") }
                 OutlinedButton({ go(Screen.FOLDERS) }) { Ic(R.drawable.ic_folder, null, size = 20.dp); Spacer(Modifier.width(8.dp)); Text("Выбрать папку на телефоне") }
                 TextButton({ Library.scan(true) }) { Text(if (Library.busy) "Ищу…" else "Искать снова") }
-            }
+            } }
             else {
-                // Only the shelves with books; one kind of books needs no shelves at all.
-                val shelves = Shelf.entries.filter { x -> x == Shelf.ALL || all.any(x.fits) }
-                LaunchedEffect(shelves) { if (shelf !in shelves) shelf = Shelf.ALL }
                 val play = { b: Book -> Play.open(b.id) { go(Screen.PLAYER) } }
                 // The book to go on with lies on top of the shelf and is not repeated on it.
-                val top = if (find != null) null else Play.book?.let { b -> if (b.done) nextBook(b, Library.books) ?: all.filter { it.started }.maxByOrNull { it.played } ?: b else b }?.let { b -> all.firstOrNull { it.id == b.id } }
+                val top = if (find != null) null else Play.book?.let { b -> if (b.done) nextBook(b, Library.books) ?: all.filter { it.started }.maxByOrNull { it.played } ?: b else b }?.let { b -> all.firstOrNull { it.id == b.id } }?.takeIf(shelf.fits)
                 val rest = list.filter { it.id != top?.id }
                 val state = rememberLazyGridState()
                 // Another book has come to the top: show it, wherever the shelf was.
@@ -168,9 +168,9 @@ fun BooksScreen(incoming: List<Uri>, setIncoming: (List<Uri>) -> Unit, go: (Scre
                         if (Prefs.grid) GridCells.Adaptive(140.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), state,
                         PaddingValues(18.dp, 6.dp, 18.dp, pad.calculateBottomPadding() + 96.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(if (Prefs.grid) 20.dp else 4.dp),
                     ) {
+                        if (find == null) item("shelves", full) { Shelves(shelf) { shelf = it } }
                         if (top != null) item("top", full) { Hero(top, { moreId = top.id }) { if (Play.book?.id == top.id) go(Screen.PLAYER) else play(top) } }
-                        if (find == null && all.size > 1) item("shelves", full) { Shelves(shelves, shelf, { shelf = it }) { sorting = true } }
-                        if (rest.isEmpty() && (q.isNotEmpty() || all.size > 1)) item("none", full) { Text(if (q.isEmpty()) "Здесь ничего нет" else "Не нашлось: «$q»", Modifier.padding(32.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (rest.isEmpty() && top == null) item("none", full) { Text(if (q.isEmpty()) shelf.empty else "Не нашлось: «$q»", Modifier.padding(32.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         items(rest, { it.id }) { b -> Box(Modifier.animateItem()) { if (Prefs.grid) Tile(b, { moreId = b.id }) { play(b) } else Line(b, { moreId = b.id }) { play(b) } } }
                     }
                     androidx.compose.animation.AnimatedVisibility(top == null || passed, Modifier.align(Alignment.BottomCenter), slideInVertically { it } + fadeIn(), slideOutVertically { it } + fadeOut()) { Mini { go(Screen.PLAYER) } }
@@ -268,16 +268,14 @@ private fun Hero(b: Book, more: () -> Unit, open: () -> Unit) {
 }
 
 @Composable
-private fun Shelves(all: List<Shelf>, now: Shelf, set: (Shelf) -> Unit, sort: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = if (Prefs.grid) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
-        if (all.size > 2) all.forEach { x ->
+private fun Shelves(now: Shelf, set: (Shelf) -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(vertical = if (Prefs.grid) 0.dp else 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(1.dp)) {
+        Shelf.entries.forEach { x ->
             Surface(selected = x == now, onClick = { set(x) }, shape = CircleShape, color = if (x == now) MaterialTheme.colorScheme.primary else Color.Transparent, contentColor = if (x == now) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant) {
-                Text(x.title, Modifier.padding(15.dp, 10.dp), style = MaterialTheme.typography.labelLarge)
+                Text(x.title, Modifier.padding(11.dp, 10.dp), style = MaterialTheme.typography.labelLarge)
             }
-        } else Text("На полке", style = MaterialTheme.typography.titleLarge)
+        }
     }
-    IconButton(sort, Modifier.offset(x = 10.dp)) { Ic(R.drawable.ic_sort, "Порядок и вид книг", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-}
 
 private fun stateOf(b: Book): Pair<Long, String> {
     val pos = if (Play.book?.id == b.id && !b.done) Play.pos else b.pos
